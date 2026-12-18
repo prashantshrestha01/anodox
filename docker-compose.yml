@@ -1,0 +1,119 @@
+# Anodox v1. Three long-running services: nats, valkey, anodox.
+# `nats-config` is a one-shot step that renders the NATS config (users and
+# permissions) from config/agents.json, then exits.
+# The reference worker and the test runner are opt-in profiles.
+#
+#   python3 scripts/init_env.py          # once: writes .env with random secrets
+#   docker compose up -d --build         # nats + valkey + anodox
+#   docker compose --profile demo up -d  # ...plus the reference worker
+
+x-anodox-env: &anodox-env
+  ANODOX_SECRET: ${ANODOX_SECRET:?run scripts/init_env.py first}
+  ANODOX_ADMIN_TOKEN: ${ANODOX_ADMIN_TOKEN:?run scripts/init_env.py first}
+  VALKEY_PASSWORD: ${VALKEY_PASSWORD:?run scripts/init_env.py first}
+  ANODOX_NATS_URL: nats://nats:4222
+  ANODOX_VALKEY_URL: redis://valkey:6379/0
+  ANODOX_AGENTS_FILE: /app/config/agents.json
+
+services:
+  nats-config:
+    build: { context: ., target: runtime }
+    image: anodox:1
+    environment: *anodox-env
+    volumes:
+      - nats-config:/out
+      - ./config/agents.json:/app/config/agents.json:ro
+    user: root  # writes into the fresh named volume
+    command: ["python", "-m", "anodox.natsconf", "/out/nats.conf", "--store-dir", "/data/jetstream"]
+    networks: [backend]
+
+  nats:
+    image: nats:2.11-alpine
+    command: ["-c", "/etc/nats/nats.conf"]
+    depends_on:
+      nats-config: { condition: service_completed_successfully }
+    volumes:
+      - nats-config:/etc/nats:ro
+      - nats-data:/data/jetstream
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+    # No ports: only Anodox talks to NATS.
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?run scripts/init_env.py first}
+      REDISCLI_AUTH: ${VALKEY_PASSWORD}
+    # Password via env so it never lands in the compose file. appendonly = durable task state.
+    command: ["sh", "-c", "exec valkey-server --requirepass \"$$VALKEY_PASSWORD\" --appendonly yes --protected-mode yes"]
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+    # No ports: only Anodox talks to Valkey.
+
+  anodox:
+    build: { context: ., target: runtime }
+    image: anodox:1
+    environment: *anodox-env
+    volumes:
+      - ./config/agents.json:/app/config/agents.json:ro
+    depends_on:
+      nats: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    ports:
+      # Loopback by default. Set ANODOX_BIND in .env (e.g. your Tailscale IP) to expose it to other machines.
+      - "${ANODOX_BIND:-127.0.0.1}:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend, frontend]
+    restart: unless-stopped
+
+  worker:
+    profiles: [demo]
+    build: { context: ., target: runtime }
+    image: anodox:1
+    environment:
+      ANODOX_URL: http://anodox:8080
+      ANODOX_TOKEN: ${WORKER_TOKEN:?run scripts/init_env.py first}
+    command: ["python", "/app/worker/worker.py"]
+    depends_on:
+      anodox: { condition: service_healthy }
+    networks: [frontend]
+    restart: unless-stopped
+
+  # Integration tests. They WIPE task state, so run them in a separate project:
+  #   docker compose -p anodox-test --profile test run --rm --build tests
+  tests:
+    profiles: [test]
+    build: { context: ., target: test }
+    environment:
+      <<: *anodox-env
+      ANODOX_TEST_WIPE: "1"
+    depends_on:
+      nats: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    networks: [backend]
+
+networks:
+  backend:
+    internal: true  # no route in or out except via the anodox service
+  frontend: {}
+
+volumes:
+  nats-config: {}
+  nats-data: {}
+  valkey-data: {}

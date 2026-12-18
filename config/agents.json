@@ -1,0 +1,7 @@
+{
+  "agents": [
+    { "id": "worker-1", "capabilities": ["echo"] },
+    { "id": "agent-a", "capabilities": ["research"] },
+    { "id": "agent-b", "capabilities": ["research"] }
+  ]
+}

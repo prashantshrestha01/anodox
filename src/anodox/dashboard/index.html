@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Anodox</title>
+  <link rel="stylesheet" href="/dashboard/app.css">
+  <script src="/dashboard/app.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <h1>Anodox</h1>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
+    <span id="whoami" class="muted"></span>
+    <button id="signout" type="button" class="link" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <section id="login" class="card narrow" aria-labelledby="login-h">
+      <h2 id="login-h">Sign in</h2>
+      <form id="login-form" autocomplete="off">
+        <label>Operator token
+          <input id="token" type="password" required autocomplete="off" spellcheck="false">
+        </label>
+        <label>Operator name <span class="muted">(recorded in the audit log)</span>
+          <input id="operator" type="text" required maxlength="64" pattern="[A-Za-z0-9_.@\-]{1,64}" value="dashboard">
+        </label>
+        <button type="submit">Sign in</button>
+        <p id="login-error" class="error" role="alert"></p>
+        <p class="muted small">The token stays in this browser tab only (session storage) and is cleared when you sign out or close the tab.</p>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card" aria-labelledby="approvals-h">
+        <h2 id="approvals-h">Approvals waiting <span id="approvals-count" class="count"></span></h2>
+        <p id="approvals-empty" class="muted">Nothing is waiting for approval.</p>
+        <table id="approvals" hidden>
+          <thead><tr><th>Task</th><th>Capability</th><th>Instruction</th><th>Requested by</th><th>Reason</th><th>Decision</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="agents-h">
+          <h2 id="agents-h">Agents</h2>
+          <table id="agents">
+            <thead><tr><th>Name</th><th>Capabilities</th><th>Host</th><th>Status</th><th>Last heartbeat</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+
+        <section class="card" aria-labelledby="dispatch-h">
+          <h2 id="dispatch-h">Dispatch a task</h2>
+          <form id="dispatch-form" autocomplete="off">
+            <label>Capability
+              <input id="d-capability" type="text" required list="capabilities" pattern="[a-z0-9][a-z0-9_\-]{0,63}" spellcheck="false">
+              <datalist id="capabilities"></datalist>
+            </label>
+            <label>Instruction
+              <textarea id="d-instruction" required maxlength="8000" rows="3"></textarea>
+            </label>
+            <label class="check"><input id="d-approval" type="checkbox"> Requires approval</label>
+            <button type="submit">Dispatch</button>
+            <p id="dispatch-msg" class="small" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="tasks-h">
+        <h2 id="tasks-h">Tasks <span class="muted small">(latest 100)</span></h2>
+        <table id="tasks">
+          <thead><tr><th>Task</th><th>Capability</th><th>State</th><th>Owner</th><th>Created</th><th>Depth</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <section class="card" aria-labelledby="audit-h">
+        <h2 id="audit-h">Recent audit events</h2>
+        <table id="audit">
+          <thead><tr><th>Time</th><th>Event</th><th>Actor</th><th>Task</th><th>Detail</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
